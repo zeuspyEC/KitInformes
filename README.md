@@ -4,6 +4,12 @@ Herramienta para documentar trabajos académicos: tomar capturas sin interrumpir
 se ve en pantalla** (sin IA), interactuar con las aplicaciones (clic por nombre, escribir, verificar) y dejar
 cada paso redactado para el informe.
 
+![KitInformes: analiza la ventana, hace clic por nombre y marca cada paso](docs/media/kitinformes.gif)
+
+**En 3 pasos:** 1) abre `dist\KitInformes.exe` (no se instala); 2) trabaja normal y captura con el botón flotante o
+`Ctrl+Alt+S`; 3) abre la carpeta `Capturas\`: cada imagen trae su descripción (`_analisis.md`) y su fila en
+`capturas.csv`, lista para el informe.
+
 ## KitInformes.exe (portable)
 
 Un único archivo `dist\KitInformes.exe` (~94 KB). No se instala ni necesita nada más: usa .NET Framework 4,
