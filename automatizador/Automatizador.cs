@@ -11,7 +11,7 @@ namespace KitInformes
 {
     static class Comandos
     {
-        public static readonly string[] Nombres = { "elementos", "analizar", "limpiar", "clic-nombre", "explorar", "guion", "ayuda" };
+        public static readonly string[] Nombres = { "elementos", "analizar", "limpiar", "clic-nombre", "explorar", "guion", "consola", "ayuda" };
 
         const string AYUDA =
 @"KitInformes — comandos:
@@ -23,10 +23,12 @@ namespace KitInformes
   KitInformes clic-nombre ""texto"" [--tipo botón] [--ventana ""título""]   busca, hace clic y verifica
   KitInformes --sondear X Y | --clic X Y [--esperar ms]   ¿reacciona al hover? / clic verificado
   KitInformes explorar X Y ANCHO ALTO [--paso 24]     zonas interactivas por hover (solo visual)
-  KitInformes guion pasos.txt                         ejecuta un guion y deja registro.md
+  KitInformes guion pasos.txt [--admin]               ejecuta un guion y deja registro.md
+  KitInformes consola ""comando"" [--powershell] [--admin] [--mostrar ""patrón""] [--marcar ""patrón""]… [--tapar ""patrón""]…
+                                                      teclea el comando en una terminal real y la captura
   KitInformes --salir                                 cierra el capturador abierto
 Códigos de salida: 0 correcto · 1 sin cambio / nada encontrado · 3 argumentos inválidos · 4 no encontrado
-(en guion: número del paso que falló).";
+5 se rechazó el permiso de administrador (en guion y consola: número del paso que falló).";
 
         [DllImport("kernel32.dll")] static extern bool AttachConsole(int pid);
 
@@ -56,8 +58,39 @@ Códigos de salida: 0 correcto · 1 sin cambio / nada encontrado · 3 argumentos
                 return h;
             };
 
-            switch (lista[0].TrimStart('-').ToLowerInvariant())
+            Func<Guion, int, int> informar = (g, fallo) =>
             {
+                Console.WriteLine(File.ReadAllText(Path.Combine(g.Carpeta, "registro.md"), Encoding.UTF8));
+                Console.WriteLine("Carpeta: " + g.Carpeta);
+                return fallo;
+            };
+
+            string orden = lista[0].TrimStart('-').ToLowerInvariant();
+            if (lista.Count > 1 && lista.Contains("--admin") && (orden == "guion" || orden == "consola") && !Elevacion.EsAdministrador)
+            {
+                if (orden == "guion") lista[1] = Path.GetFullPath(lista[1]); // el proceso elevado empieza en otra carpeta
+                DateTime inicio = DateTime.Now.AddSeconds(-1);
+                int codigo = Elevacion.Relanzar(lista);
+                if (codigo == -1) { Console.WriteLine("Se rechazó el permiso de administrador: no se ejecutó nada."); return 5; }
+                if (Directory.Exists(carpeta))
+                    foreach (var d in new DirectoryInfo(carpeta).GetDirectories("guion_*"))
+                        if (d.CreationTime >= inicio && File.Exists(Path.Combine(d.FullName, "registro.md")))
+                            Console.WriteLine(File.ReadAllText(Path.Combine(d.FullName, "registro.md"), Encoding.UTF8) + "Carpeta: " + d.FullName);
+                return codigo;
+            }
+
+            switch (orden)
+            {
+                case "consola":
+                {
+                    if (lista.Count < 2) return 3;
+                    var pasos = new List<string> { "consola " + (lista.Contains("--powershell") ? "powershell" : "cmd"), "ejecutar " + lista[1] };
+                    foreach (string op in new[] { "mostrar", "tapar", "marcar" })
+                        for (int k = 2; k + 1 < lista.Count; k++) if (lista[k] == "--" + op) pasos.Add(op + " " + lista[k + 1]);
+                    pasos.Add("capturar-consola consola | Se ejecutó «" + lista[1] + "» y se capturó su salida");
+                    var g = new Guion(carpeta, cfg.Descartar);
+                    return informar(g, g.Ejecutar(pasos, lista[1]));
+                }
                 case "elementos":
                 {
                     IntPtr h = objetivo();
@@ -131,10 +164,7 @@ Códigos de salida: 0 correcto · 1 sin cambio / nada encontrado · 3 argumentos
                 {
                     if (lista.Count < 2 || !File.Exists(lista[1])) { Console.WriteLine("No existe el guion."); return 3; }
                     var g = new Guion(carpeta, cfg.Descartar);
-                    int fallo = g.Ejecutar(Path.GetFullPath(lista[1]));
-                    Console.WriteLine(File.ReadAllText(Path.Combine(g.Carpeta, "registro.md"), Encoding.UTF8));
-                    Console.WriteLine("Carpeta: " + g.Carpeta);
-                    return fallo;
+                    return informar(g, g.Ejecutar(Path.GetFullPath(lista[1])));
                 }
             }
             Console.WriteLine(AYUDA);

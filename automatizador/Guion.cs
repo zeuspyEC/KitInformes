@@ -66,11 +66,18 @@ namespace KitInformes
 
     class Guion
     {
-        class Paso { public int N; public string Instruccion, Descripcion, Imagen = ""; public bool Ok; }
+        class Paso { public int N; public DateTime Hora = DateTime.Now; public string Instruccion, Descripcion, Imagen = ""; public bool Ok; }
 
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
         readonly string carpeta, descartar;
         readonly List<Paso> pasos = new List<Paso>();
         IntPtr ventana;
+        Consola consola;
+        // Marcas de la próxima captura; los datos tapados siguen vigentes hasta abrir otra consola
+        readonly List<string> marcar = new List<string>(), tapar = new List<string>();
+        readonly List<Rectangle> zonas = new List<Rectangle>();
+        Rectangle recorte; // parte útil de la próxima captura de ventana (vacío = completa)
+        int filas; // filas de la próxima captura de consola (0 = todas las que tienen texto)
 
         public Guion(string carpetaBase, string descartar)
         {
@@ -138,11 +145,13 @@ namespace KitInformes
         }
 
         /// <summary>Ejecuta el guion; se detiene en el primer paso que falla. Devuelve 0 o el número del paso fallido.</summary>
-        public int Ejecutar(string archivo)
+        public int Ejecutar(string archivo) { return Ejecutar(File.ReadAllLines(archivo, Encoding.UTF8), Path.GetFileName(archivo)); }
+
+        public int Ejecutar(IEnumerable<string> lineas, string titulo)
         {
             ventana = Nativo.GetForegroundWindow();
             int fallo = 0;
-            foreach (string cruda in File.ReadAllLines(archivo, Encoding.UTF8))
+            foreach (string cruda in lineas)
             {
                 string linea = cruda.Trim();
                 if (linea.Length == 0 || linea.StartsWith("#")) continue;
@@ -159,7 +168,8 @@ namespace KitInformes
                 pasos.Add(p);
                 if (!p.Ok) { fallo = p.N; break; }
             }
-            EscribirRegistro(archivo, fallo);
+            if (consola != null) { consola.Dispose(); consola = null; }
+            EscribirRegistro(titulo, fallo);
             return fallo;
         }
 
@@ -181,6 +191,118 @@ namespace KitInformes
                     p.Descripcion = "Se abrió " + Path.GetFileNameWithoutExtension(exe) + (args.Length > 0 ? " con «" + args + "»" : "") + ".";
                     break;
                 }
+                case "abrir-sin-elevar":
+                {
+                    // Programas que piden administrador (p. ej., el Visor de eventos) abiertos solo para consultar
+                    int c = resto.IndexOf(' ');
+                    var i = new ProcessStartInfo(c < 0 ? resto : resto.Substring(0, c), c < 0 ? "" : resto.Substring(c + 1)) { UseShellExecute = false };
+                    i.EnvironmentVariables["__COMPAT_LAYER"] = "RunAsInvoker";
+                    Process.Start(i);
+                    p.Ok = true;
+                    p.Descripcion = "Se abrió «" + resto + "» sin privilegios de administrador.";
+                    break;
+                }
+                case "tamano":
+                {
+                    string[] v = resto.Split(' ');
+                    ShowWindow(ventana, 9);
+                    p.Ok = Nativo.SetWindowPos(ventana, IntPtr.Zero, int.Parse(v[0]), int.Parse(v[1]), int.Parse(v[2]), int.Parse(v[3]), Nativo.SWP_NOACTIVATE | 0x4 /* SWP_NOZORDER */);
+                    Thread.Sleep(800);
+                    p.Descripcion = "Se ajustó la ventana a " + v[2] + " × " + v[3] + " píxeles.";
+                    break;
+                }
+                case "consola":
+                {
+                    if (consola != null) { consola.Dispose(); consola = null; }
+                    marcar.Clear(); tapar.Clear();
+                    consola = new Consola(resto.ToLowerInvariant().StartsWith("p") ? "powershell" : "cmd");
+                    ventana = consola.Ventana;
+                    p.Ok = true;
+                    p.Descripcion = "Se abrió " + (consola.Interprete == "cmd" ? "el Símbolo del sistema" : "Windows PowerShell") + (Elevacion.EsAdministrador ? " como administrador." : ".");
+                    break;
+                }
+                case "ejecutar":
+                    ExigirConsola().Ejecutar(resto, 600);
+                    p.Ok = true;
+                    p.Descripcion = "Se ejecutó el comando «" + resto + "».";
+                    break;
+                case "mostrar":
+                {
+                    // «mostrar» = inicio · «mostrar texto» · «mostrar -24 texto» deja 24 líneas encima
+                    int antes = 2;
+                    if (resto.StartsWith("-"))
+                    {
+                        int c = resto.IndexOf(' ');
+                        antes = int.Parse(resto.Substring(1, c - 1));
+                        resto = resto.Substring(c + 1);
+                    }
+                    p.Ok = ExigirConsola().Mostrar(resto, antes);
+                    p.Descripcion = !p.Ok ? "No aparece «" + resto + "» en la salida." : resto.Length == 0 ? "Se mostró el inicio de la salida." : "Se desplazó la salida hasta «" + resto + "».";
+                    break;
+                }
+                case "filas":
+                    filas = int.Parse(resto); p.Ok = true; p.Descripcion = "Se limitó la captura a las primeras " + resto + " filas de la vista."; break;
+                case "marcar":
+                    marcar.Add(resto); p.Ok = true;
+                    p.Descripcion = "Se señaló «" + resto + "» con el número " + marcar.Count + ".";
+                    break;
+                case "marcar-zona":
+                {
+                    string[] v = resto.Split(' ');
+                    zonas.Add(new Rectangle(int.Parse(v[0]), int.Parse(v[1]), int.Parse(v[2]), int.Parse(v[3])));
+                    p.Ok = true; p.Descripcion = "Se señaló una zona de la ventana con el número " + zonas.Count + ".";
+                    break;
+                }
+                case "recortar":
+                {
+                    string[] v = resto.Split(' ');
+                    recorte = new Rectangle(int.Parse(v[0]), int.Parse(v[1]), int.Parse(v[2]), int.Parse(v[3]));
+                    p.Ok = true; p.Descripcion = "Se limitó la captura a la parte útil de la ventana (" + v[2] + " × " + v[3] + " píxeles).";
+                    break;
+                }
+                case "tapar":
+                    tapar.Add(resto); p.Ok = true; p.Descripcion = "Se indicó un dato sensible que debe cubrirse."; break;
+                case "capturar-consola":
+                {
+                    string descripcion;
+                    NombreCaptura(resto, out nombre, out descripcion);
+                    string originales = Originales();
+                    var faltan = ExigirConsola().Capturar(Path.Combine(carpeta, nombre + ".png"), Path.Combine(originales, nombre + ".png"), marcar, tapar, filas);
+                    File.WriteAllLines(Path.Combine(originales, nombre + ".txt"), consola.Lineas(0).ConvertAll(x => x.TrimEnd()).ToArray(), new UTF8Encoding(false));
+                    marcar.Clear(); filas = 0;
+                    p.Imagen = nombre + ".png";
+                    // Si lo señalado no está a la vista, la captura no demuestra lo que dice el guion
+                    p.Ok = faltan.Count == 0;
+                    p.Descripcion = (descripcion.Length > 0 ? descripcion : "Se capturó la consola") + "." +
+                        (p.Ok ? "" : " No aparece en la captura: «" + string.Join("», «", faltan.ToArray()) + "».");
+                    break;
+                }
+                case "capturar-ventana":
+                {
+                    string descripcion;
+                    NombreCaptura(resto, out nombre, out descripcion);
+                    using (Bitmap b = Captura.VentanaCompleta(ventana))
+                    {
+                        if (b == null) { p.Descripcion = "No se pudo capturar la ventana."; break; }
+                        b.Save(Path.Combine(Originales(), nombre + ".png"), ImageFormat.Png);
+                        using (Graphics g = Graphics.FromImage(b))
+                            for (int i = 0; i < zonas.Count; i++) Marcas.Dibujar(g, zonas[i], i + 1, Math.Min(zonas[i].Right + 6, b.Width - 24), zonas[i].Y);
+                        Rectangle util = Rectangle.Intersect(recorte.IsEmpty ? new Rectangle(Point.Empty, b.Size) : recorte, new Rectangle(Point.Empty, b.Size));
+                        if (util.IsEmpty) { p.Descripcion = "El recorte queda fuera de la ventana."; break; }
+                        using (Bitmap r = b.Clone(util, b.PixelFormat)) r.Save(Path.Combine(carpeta, nombre + ".png"), ImageFormat.Png);
+                    }
+                    zonas.Clear(); recorte = Rectangle.Empty;
+                    p.Imagen = nombre + ".png"; p.Ok = true;
+                    p.Descripcion = (descripcion.Length > 0 ? descripcion : "Se capturó la ventana") + ".";
+                    break;
+                }
+                case "cerrar-consola":
+                    ExigirConsola().Dispose(); consola = null; ventana = IntPtr.Zero;
+                    p.Ok = true; p.Descripcion = "Se cerró la consola."; break;
+                case "cerrar-ventana":
+                    p.Ok = ventana != IntPtr.Zero && Nativo.PostMessage(ventana, 0x10 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+                    Thread.Sleep(800);
+                    p.Descripcion = p.Ok ? "Se cerró la ventana." : "No había una ventana que cerrar."; break;
                 case "ventana":
                 {
                     var reloj = Stopwatch.StartNew();
@@ -312,22 +434,48 @@ namespace KitInformes
             }
         }
 
-        void EscribirRegistro(string archivo, int fallo)
+        /// <summary>SHA-256 de la imagen: permite comprobar después que la evidencia no cambió.</summary>
+        string Huella(string imagen)
+        {
+            string ruta = Path.Combine(carpeta, imagen);
+            if (imagen.Length == 0 || !File.Exists(ruta)) return "";
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            using (var f = File.OpenRead(ruta)) return BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+        }
+
+        Consola ExigirConsola()
+        {
+            if (consola == null) throw new InvalidOperationException("antes hace falta la instrucción «consola»");
+            return consola;
+        }
+
+        /// <summary>Carpeta para lo que no se entrega: capturas sin tapar y el texto completo de la consola.</summary>
+        string Originales() { return Directory.CreateDirectory(Path.Combine(carpeta, "originales")).FullName; }
+
+        /// <summary>«nombre | descripción» → nombre de archivo seguro y descripción.</summary>
+        void NombreCaptura(string resto, out string nombre, out string descripcion)
+        {
+            Separar(resto, out nombre, out descripcion);
+            foreach (char c in Path.GetInvalidFileNameChars()) nombre = nombre.Replace(c, '-');
+            if (nombre.Length == 0) nombre = string.Format("{0:00}_captura", pasos.Count + 1);
+        }
+
+        void EscribirRegistro(string titulo, int fallo)
         {
             var md = new StringBuilder();
-            md.AppendLine("# Registro del guion «" + Path.GetFileName(archivo) + "»");
+            md.AppendLine("# Registro del guion «" + titulo + "»");
             md.AppendLine();
             md.AppendLine("Fecha: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " · Resultado: " +
                 (fallo == 0 ? "**todos los pasos correctos** (" + pasos.Count + ")" : "**falló el paso " + fallo + "**"));
             md.AppendLine();
-            var csv = new StringBuilder("paso;instruccion;resultado;descripcion;imagen\r\n");
+            var csv = new StringBuilder("paso;instruccion;resultado;descripcion;imagen;hora;sha256\r\n");
             foreach (var p in pasos)
             {
                 md.AppendLine("**Paso " + p.N + ".** " + p.Descripcion + (p.Ok ? "" : " ❌"));
                 md.AppendLine();
                 if (p.Imagen.Length > 0) { md.AppendLine("![Paso " + p.N + "](" + p.Imagen + ")"); md.AppendLine(); }
                 csv.AppendLine(string.Join(";", new[] { p.N.ToString(), "\"" + p.Instruccion.Replace("\"", "\"\"") + "\"", p.Ok ? "OK" : "FALLA",
-                    "\"" + p.Descripcion.Replace("\"", "\"\"") + "\"", p.Imagen }));
+                    "\"" + p.Descripcion.Replace("\"", "\"\"") + "\"", p.Imagen, p.Hora.ToString("yyyy-MM-dd HH:mm:ss"), Huella(p.Imagen) }));
             }
             File.WriteAllText(Path.Combine(carpeta, "registro.md"), md.ToString(), new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(carpeta, "pasos.csv"), csv.ToString(), new UTF8Encoding(true));

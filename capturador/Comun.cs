@@ -21,6 +21,7 @@ namespace KitInformes
         public struct RECT { public int Left, Top, Right, Bottom; }
 
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mod, uint vk);
         [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -166,6 +167,33 @@ namespace KitInformes
             Rectangle r = Rectangle.Intersect(MarcoVentana(h), SystemInformation.VirtualScreen);
             if (r.Width < 2 || r.Height < 2) return null;
             return Area(r);
+        }
+
+        [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint modo);
+
+        /// <summary>Captura la ventana pidiéndole que se dibuje (PrintWindow): sale entera aunque otra la tape.</summary>
+        public static Bitmap VentanaCompleta(IntPtr h)
+        {
+            Nativo.RECT r;
+            if (h == IntPtr.Zero || Nativo.IsIconic(h) || !Nativo.GetWindowRect(h, out r)) return null;
+            int w = r.Right - r.Left, a = r.Bottom - r.Top;
+            if (w < 2 || a < 2) return null;
+            using (var todo = new Bitmap(w, a, PixelFormat.Format32bppRgb))
+            {
+                bool ok;
+                using (var g = Graphics.FromImage(todo))
+                {
+                    IntPtr dc = g.GetHdc();
+                    ok = PrintWindow(h, dc, 2 /* PW_RENDERFULLCONTENT */);
+                    g.ReleaseHdc(dc);
+                }
+                if (!ok) return Ventana(h);
+                // Se recorta el borde invisible de Windows 10
+                Rectangle m = MarcoVentana(h);
+                m.Offset(-r.Left, -r.Top);
+                m.Intersect(new Rectangle(0, 0, w, a));
+                return todo.Clone(m, PixelFormat.Format32bppArgb);
+            }
         }
     }
 
