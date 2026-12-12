@@ -6,6 +6,8 @@ cada paso redactado para el informe.
 
 ![KitInformes: analiza la ventana, hace clic por nombre y marca cada paso](docs/media/kitinformes.gif)
 
+![Windows 10/11](https://img.shields.io/badge/Windows-10%2F11-0b1f5c) ![.NET Framework 4](https://img.shields.io/badge/.NET_Framework-4-0b1f5c) ![Licencia MIT](https://img.shields.io/badge/licencia-MIT-ffd400)
+
 **En 3 pasos:** 1) abre `dist\KitInformes.exe` (no se instala); 2) trabaja normal y captura con el botón flotante o
 `Ctrl+Alt+S`; 3) abre la carpeta `Capturas\`: cada imagen trae su descripción (`_analisis.md`) y su fila en
 `capturas.csv`, lista para el informe.
@@ -129,3 +131,8 @@ bloques de código y la sección de uso de IA; `apdf.ps1` actualiza el índice y
 
 [`docs/GUIA-INFORMES.md`](docs/GUIA-INFORMES.md) reúne las reglas de redacción, formato, capturas, uso de IA,
 Git y entregas. Está pensada para que un asistente que empieza de cero la lea y trabaje igual.
+
+## Licencia
+
+[MIT](LICENSE) © 2026 zeuspyEC. El generador de informes usa `docx` y `pdf-to-png-converter` (MIT) y `puppeteer-core`
+(Apache-2.0), que conservan sus licencias; Word, Chrome y .NET Framework son de sus fabricantes y no se incluyen.
