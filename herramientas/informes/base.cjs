@@ -59,16 +59,19 @@ function nuevoInforme({ numero, titulo, subtitulo, repos, fecha = new Date().toL
     const bordes = { top: borde, bottom: borde, left: borde, right: borde };
     const n = encabezado.length;
     const tw = (anchos || encabezado.map(() => 100 / n)).map((p) => Math.round((9070 * p) / 100));
-    const celda = (t, cab, i) => new TableCell({
+    // Una tabla corta (unas 12 líneas) no se parte entre dos páginas; de una larga, la cabecera nunca queda sola con una fila.
+    const lineas = filas.reduce((s, f) => s + Math.max(...f.map((x, i) => Math.ceil(String(x).length / (tw[i] / 95)))), 0);
+    const pegada = (k) => (lineas <= 12 ? k < filas.length - 1 : k < 1);
+    const celda = (t, cab, i, keepNext) => new TableCell({
       borders: bordes, width: { size: tw[i], type: WidthType.DXA },
       shading: cab ? { type: ShadingType.CLEAR, fill: 'D9D9D9', color: 'auto' } : undefined,
       margins: { top: 60, bottom: 60, left: 100, right: 100 },
-      children: [new Paragraph({ children: cab ? [run(t, { bold: true, size: 22 })] : partes(t, 22) })],
+      children: [new Paragraph({ keepNext, children: cab ? [run(t, { bold: true, size: 22 })] : partes(t, 22) })],
     });
     children.push(new Table({
       width: { size: 9070, type: WidthType.DXA }, columnWidths: tw, layout: d.TableLayoutType.FIXED,
-      rows: [new TableRow({ tableHeader: true, children: encabezado.map((t, i) => celda(t, true, i)) }),
-        ...filas.map((f) => new TableRow({ cantSplit: true, children: f.map((t, i) => celda(t, false, i)) }))],
+      rows: [new TableRow({ tableHeader: true, children: encabezado.map((t, i) => celda(t, true, i, true)) }),
+        ...filas.map((f, k) => new TableRow({ cantSplit: true, children: f.map((t, i) => celda(t, false, i, pegada(k))) }))],
     }));
     children.push(new Paragraph({ spacing: { after: 160 }, children: [] }));
   }
