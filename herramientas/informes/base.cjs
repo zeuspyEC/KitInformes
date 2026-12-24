@@ -9,14 +9,19 @@ const TNR = 'Times New Roman';
 const RAIZ = process.env.INFORMES_RAIZ || 'C:/Users/Erick/Documents/LabsAplicacionesWebAvanzadas/';
 const CAPTURAS_USUARIO = RAIZ + 'CAPTURAS/';
 
-function nuevoInforme({ numero, titulo, subtitulo, repos, fecha = new Date().toLocaleDateString('es-EC', { day: 'numeric', month: 'long', year: 'numeric' }) }) {
+// Portada: por omisión la de los laboratorios de Aplicaciones Web Avanzadas; otra asignatura pasa sus datos:
+//   nuevoInforme({ asignatura: 'DESARROLLO DE SOFTWARE SEGURO', tipo: 'Proyecto de asignatura', numero: '', carrera: 'Carrera de Ingeniería en Software',
+//                  datos: ['Nivel: 8vo', 'Período: …'], grupo: 'Grupo: …', … })
+function nuevoInforme({ numero, titulo, subtitulo, repos, fecha = new Date().toLocaleDateString('es-EC', { day: 'numeric', month: 'long', year: 'numeric' }),
+  asignatura = 'APLICACIONES WEB AVANZADAS', tipo = 'Laboratorio', carrera = null, estudiantes = ['Erick Alejandro Costa Aimacaña'], grupo = 'Grupo: GR2SW', datos = [] }) {
   const children = [];
   let figura = 0, tabla = 0;
   const run = (t, o = {}) => new TextRun({ text: t, font: TNR, size: 24, ...o });
   const enlace = (url, size = 24) => new d.ExternalHyperlink({ link: url, children: [new TextRun({ text: url, font: TNR, size, color: '0563C1', underline: {} })] });
-  // Texto con **negrita**, `código` y [[url]]
-  const partes = (texto, size = 24) => texto.split(/(\*\*[^*]+\*\*|`[^`]+`|\[\[[^\]]+\]\])/).filter(Boolean).map((s) =>
+  // Texto con **negrita**, *cursiva* (títulos de obras en APA e IEEE), `código` y [[url]]
+  const partes = (texto, size = 24) => texto.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[\[[^\]]+\]\])/).filter(Boolean).map((s) =>
     s.startsWith('**') ? run(s.slice(2, -2), { bold: true, size })
+      : /^\*[^*\s][^*]*\*$/.test(s) ? run(s.slice(1, -1), { italics: true, size })
       : s.startsWith('`') ? new TextRun({ text: s.slice(1, -1), font: 'Consolas', size: size - 3 })
         : s.startsWith('[[') ? enlace(s.slice(2, -2), size)
           : run(s, { size }));
@@ -71,13 +76,15 @@ function nuevoInforme({ numero, titulo, subtitulo, repos, fecha = new Date().toL
   // ---------- Portada ----------
   const C = (t, o = {}, sp = 200) => children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: sp }, children: [run(t, o)] }));
   C('ESCUELA POLITÉCNICA NACIONAL', { bold: true, size: 28 }, 120);
-  C('Facultad de Ingeniería de Sistemas', { size: 24 }, 900);
-  C('APLICACIONES WEB AVANZADAS', { bold: true, size: 28 }, 200);
-  C(`Laboratorio ${numero}`, { bold: true, size: 28 }, 500);
+  C('Facultad de Ingeniería de Sistemas', { size: 24 }, carrera ? 120 : 900);
+  if (carrera) C(carrera, { size: 24 }, 780);
+  C(asignatura, { bold: true, size: 28 }, 200);
+  C(`${tipo}${numero ? ' ' + numero : ''}`, { bold: true, size: 28 }, 500);
   C(titulo, { bold: true, size: 32 }, 200);
   if (subtitulo) C(subtitulo, { size: 24 }, 1000);
-  C('Estudiante: Erick Alejandro Costa Aimacaña', { size: 24 });
-  C('Grupo: GR2SW', { size: 24 });
+  C(`${estudiantes.length > 1 ? 'Estudiantes' : 'Estudiante'}: ${estudiantes.join(', ')}`, { size: 24 });
+  if (grupo) C(grupo, { size: 24 });
+  datos.forEach((t) => C(t, { size: 24 }));
   C(`Fecha: ${fecha}`, { size: 24 }, 400);
   repos.forEach((url) => children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 },
     children: [run('Repositorio: ', { bold: true }), enlace(url)] })));
@@ -87,17 +94,18 @@ function nuevoInforme({ numero, titulo, subtitulo, repos, fecha = new Date().toL
   SALTO();
 
   // Sección común: uso de IA
-  function USO_IA(filas, cierre) {
+  // intro: párrafo propio del informe (por omisión, el de los laboratorios)
+  function USO_IA(filas, cierre, intro, revision) { // intro y revision: párrafos propios de otra asignatura (por defecto, los de laboratorio)
     H1('Uso de inteligencia artificial');
-    P('El diseño del laboratorio es propio: se definieron la estructura de la solución y de las carpetas, el diseño de las pantallas, el esqueleto inicial del código, el modelo y las consultas en SQL Server y los casos de prueba. Sobre esa base se utilizó **Claude Code** (asistente de IA de Anthropic que trabaja en la terminal) como una herramienta más, siempre a partir de instrucciones concretas: completar y mejorar el código que ya tenía estructurado, autocompletar partes repetitivas, ayudar a diagnosticar errores, ejecutar y automatizar las pruebas diseñadas previamente y dar formato a este documento.');
+    if (intro) P(intro); else P('El diseño del laboratorio es propio: se definieron la estructura de la solución y de las carpetas, el diseño de las pantallas, el esqueleto inicial del código, el modelo y las consultas en SQL Server y los casos de prueba. Sobre esa base se utilizó **Claude Code** (asistente de IA de Anthropic que trabaja en la terminal) como una herramienta más, siempre a partir de instrucciones concretas: completar y mejorar el código que ya tenía estructurado, autocompletar partes repetitivas, ayudar a diagnosticar errores, ejecutar y automatizar las pruebas diseñadas previamente y dar formato a este documento.');
     TABLA('Uso de la IA como herramienta de apoyo', ['Aspecto', 'Definición y decisiones propias', 'Uso de la IA'], filas, [18, 44, 38]);
-    P('Cada cambio hecho con ayuda de la IA se revisó antes de aceptarlo y se verificó en la herramienta correspondiente (Visual Studio, SQL Server Management Studio, VS Code o el navegador). La IA no tomó decisiones de diseño por su cuenta: trabajó sobre indicaciones concretas, que se fueron ajustando a medida que avanzaba el laboratorio.');
+    if (revision) P(revision); else P('Cada cambio hecho con ayuda de la IA se revisó antes de aceptarlo y se verificó en la herramienta correspondiente (Visual Studio, SQL Server Management Studio, VS Code o el navegador). La IA no tomó decisiones de diseño por su cuenta: trabajó sobre indicaciones concretas, que se fueron ajustando a medida que avanzaba el laboratorio.');
     if (cierre) P(cierre);
   }
 
   function guardar(salidaDocx) {
     const doc = new Document({
-      creator: 'Erick Alejandro Costa Aimacaña', title: `Laboratorio ${numero} - ${titulo}`,
+      creator: estudiantes.join(', '), title: `${tipo}${numero ? ' ' + numero : ''} - ${titulo}`,
       features: { updateFields: true },
       styles: {
         default: { document: { run: { font: TNR, size: 24 } } },

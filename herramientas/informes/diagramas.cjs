@@ -3,7 +3,6 @@ const fs = require('fs');
 const path = require('path');
 const puppeteer = require('puppeteer-core');
 const OUT = path.join(__dirname, 'diagramas');
-fs.mkdirSync(OUT, { recursive: true });
 
 // ---------- piezas SVG ----------
 const C = { tinta: '#1f2937', suave: '#5b6475', borde: '#9aa3b2', fondo: '#f5f7fa', azul: '#2f5d8a', azulF: '#e6eef7',
@@ -193,15 +192,22 @@ D['lab06-secuencia'] = secuencia(1000, [
   { de: 0, a: 2, y: 515, t: '6. mensajes cifrados por wss → difusión a los clientes' },
 ], 550);
 
-(async () => {
+// Dibuja cada SVG de «diagramas» como PNG a escala 2x en la carpeta «salida». Otros informes la usan con sus propios diagramas:
+//   const { caja, flecha, svg, renderizar } = require('./diagramas.cjs')
+async function renderizar(diagramas, salida = OUT) {
+  fs.mkdirSync(salida, { recursive: true });
   const b = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
   const p = await b.newPage();
-  for (const [n, s] of Object.entries(D)) {
+  for (const [n, s] of Object.entries(diagramas)) {
     const w = +s.match(/width="(\d+)"/)[1], h = +s.match(/height="(\d+)"/)[1];
     await p.setViewport({ width: w, height: h, deviceScaleFactor: 2 });
     await p.setContent(`<html><body style="margin:0">${s}</body></html>`);
-    await p.screenshot({ path: path.join(OUT, n + '.png'), clip: { x: 0, y: 0, width: w, height: h } });
+    await p.screenshot({ path: path.join(salida, n + '.png'), clip: { x: 0, y: 0, width: w, height: h } });
     console.log('ok', n);
   }
   await b.close();
-})();
+}
+
+module.exports = { C, esc, caja, flecha, texto, svg, secuencia, renderizar };
+// Ejecutado directamente (node diagramas.cjs): genera los diagramas de los laboratorios, como antes
+if (require.main === module) renderizar(D);
