@@ -12,9 +12,11 @@ using System.Drawing.Text;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32.SafeHandles;
 
 namespace KitInformes
 {
@@ -66,6 +68,8 @@ namespace KitInformes
         [DllImport("user32.dll")] static extern bool DeleteMenu(IntPtr menu, uint elemento, uint modo);
         [DllImport("kernel32.dll")] static extern bool SetConsoleCtrlHandler(IntPtr rutina, bool agregar);
         [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+        [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int cual);
+        [DllImport("kernel32.dll")] static extern int GetFileType(IntPtr h);
 
         /// <summary>El intérprete volvió a pedir un comando: cmd, PowerShell o diskpart.</summary>
         const string PROMPT = @"^(PS )?[A-Za-z]:\\[^>]*>$|^DISKPART>$";
@@ -74,6 +78,8 @@ namespace KitInformes
 
         readonly Process proceso;
         readonly TextWriter salidaPrevia = Console.Out;
+        /// <summary>Lo que se escribe va a un archivo (1) o a otro programa (3): sigue sirviendo aunque se cambie de consola.</summary>
+        readonly bool redirigida = GetFileType(GetStdHandle(-11)) % 2 == 1;
         IntPtr salida = INVALIDO, entrada = INVALIDO;
         int filas = FILAS;
 
@@ -288,8 +294,12 @@ namespace KitInformes
                 using (var p = Process.Start(new ProcessStartInfo("taskkill.exe", "/T /F /PID " + proceso.Id) { UseShellExecute = false, CreateNoWindow = true }))
                     p.WaitForExit(10000);
             proceso.Dispose();
-            AttachConsole(-1); // se vuelve a la terminal desde la que se llamó, si la hay
-            Console.SetOut(salidaPrevia);
+            // Se vuelve a la terminal desde la que se llamó, si la hay. Su salida se abre de nuevo: la de antes dejó de valer al
+            // soltar esa consola, y escribir en ella cerraba el programa con error después de haber guardado todo bien.
+            bool hay = AttachConsole(-1);
+            IntPtr h2 = !redirigida && hay ? CreateFileW("CONOUT$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero) : INVALIDO;
+            Console.SetOut(redirigida ? salidaPrevia : h2 == INVALIDO ? TextWriter.Null
+                : new StreamWriter(new FileStream(new SafeFileHandle(h2, true), FileAccess.Write), new UTF8Encoding(false)) { AutoFlush = true });
         }
     }
 

@@ -14,7 +14,7 @@ cada paso redactado para el informe.
 
 ## KitInformes.exe (portable)
 
-Un único archivo `dist\KitInformes.exe` (~94 KB). No se instala ni necesita nada más: usa .NET Framework 4,
+Un único archivo `dist\KitInformes.exe` (~114 KB). No se instala ni necesita nada más: usa .NET Framework 4,
 que ya viene con Windows 10/11. Se puede copiar a cualquier carpeta o memoria USB; guarda su configuración
 (`config.ini`) y sus capturas (`Capturas\`) junto al ejecutable.
 
@@ -61,9 +61,15 @@ KitInformes elementos [--ventana "título"]         botones, enlaces y campos co
 KitInformes clic-nombre "Entrar" [--tipo botón] [--ventana "título"]   busca, hace clic y verifica
 KitInformes --sondear X Y | --clic X Y             ¿reacciona al hover? / clic verificado (antes/después)
 KitInformes explorar X Y ANCHO ALTO [--paso 24]    zonas interactivas por hover (solo visual)
-KitInformes guion pasos.txt                        ejecuta un guion y deja registro.md
+KitInformes guion pasos.txt [--admin]              ejecuta un guion y deja registro.md
+KitInformes consola "comando" [--powershell] [--admin] [--mostrar "patrón"] [--marcar "patrón"]… [--tapar "patrón"]…
 KitInformes --configuracion | --salir
 ```
+
+**`consola`** abre una terminal de verdad, teclea el comando, espera a que termine y captura la ventana recortada a lo que
+tiene texto. Con `--marcar` recuadra y numera lo que cumple el patrón, y falla si no aparece; con `--tapar` cubre lo sensible.
+Las teclas van a la entrada de esa consola, nunca a la ventana que esté delante, así que se puede seguir usando el equipo.
+Junto a la imagen queda la carpeta `originales\` con la captura sin tapar y el texto completo: **no se entrega**.
 
 El **clic verificado** compara capturas antes/después: cuenta como efectivo solo si cambió el lugar donde se
 hizo clic o casi toda la pantalla (una ventana emergente en otra zona no cuenta). Guarda `-antes`, `-despues`
@@ -91,8 +97,11 @@ capturar Se capturó la canción en reproducción
 
 Instrucciones: `abrir`, `ventana`, `maximizar`, `esperar`, `capturar`, `analizar`, `limpiar`, `elementos`,
 `clic-nombre`, `clic-si-existe`, `clic`, `escribir`, `escribir-oculto`, `tecla` (`ENTER`, `CTRL+A`…),
-`verificar`, `verificar-titulo`, `cerrar`. Cada paso se verifica y queda en `registro.md` **en voz impersonal**
-(«Se hizo clic en el botón «Entrar» y la pantalla cambió»), listo para el informe. Ejemplo real:
+`verificar`, `verificar-titulo`, `cerrar`. Para terminales y ventanas tapadas por otras: `consola`, `ejecutar`, `mostrar`,
+`filas`, `marcar`, `tapar`, `capturar-consola`, `cerrar-consola`, `abrir-sin-elevar`, `tamano`, `recortar`, `marcar-zona`,
+`capturar-ventana` y `cerrar-ventana`. Cada paso se verifica y queda en `registro.md` **en voz impersonal**
+(«Se hizo clic en el botón «Entrar» y la pantalla cambió»), listo para el informe, y en `pasos.csv` con la hora y la huella
+SHA-256 de cada imagen. Ejemplo real:
 [`pruebas/guiones/polimusic-v3.txt`](pruebas/guiones/polimusic-v3.txt) (25 pasos sobre el laboratorio 04).
 
 > Chrome/Edge/Brave exponen el contenido de la página a la accesibilidad de Windows si se abren con
@@ -111,11 +120,13 @@ Instrucciones: `abrir`, `ventana`, `maximizar`, `esperar`, `capturar`, `analizar
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File construir.ps1                 # -> dist\KitInformes.exe
-powershell -ExecutionPolicy Bypass -File pruebas\ejecutar-pruebas.ps1  # 21 pruebas de punta a punta
+powershell -ExecutionPolicy Bypass -File pruebas\ejecutar-pruebas.ps1  # 23 pruebas de punta a punta
+powershell -ExecutionPolicy Bypass -File pruebas\ejecutar-pruebas.ps1 -SinTeclado   # solo las 9 que no usan teclado ni mouse
 ```
 
 Las pruebas usan una copia aislada en `pruebas\tmp` y **solo ventanas de prueba propias** (nunca programas del
-usuario). Toman el control del teclado y el mouse alrededor de un minuto: no usar el equipo mientras corren.
+usuario). Completas, toman el control del teclado y el mouse alrededor de un minuto: no usar el equipo mientras corren. Con
+`-SinTeclado` se puede seguir trabajando.
 
 **Antivirus:** un programa que captura la pantalla, lee otras ventanas y mueve el mouse se parece, por su
 comportamiento, a software de control remoto, y algunos antivirus (p. ej., Bitdefender) lo bloquean por

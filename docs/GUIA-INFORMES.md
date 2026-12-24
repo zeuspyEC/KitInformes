@@ -86,6 +86,8 @@ Marco correcto (el usuario lo exige así):
   - `pantalla.ps1` captura toda la pantalla.
   - `unir.ps1` une capturas lado a lado; `hoja.ps1` arma hojas de contacto; `lado.ps1` pone Chrome y Brave lado a lado.
   - `teclas.ps1` / `clic.ps1` envían teclas o clics **solo si la ventana destino está en primer plano**.
+- **Terminal:** `KitInformes consola "comando"` captura una terminal real sin tocar la ventana que esté delante; señala con
+  `--marcar` y cubre datos con `--tapar`. La carpeta `originales\` que deja al lado no se entrega.
 - **Lecciones aprendidas (importante):**
   - Nunca enviar teclas "a ciegas": una vez terminaron escritas en la terminal del usuario. Verificar siempre
     la ventana en primer plano antes de cada tecla.

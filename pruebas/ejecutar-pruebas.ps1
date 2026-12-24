@@ -1,6 +1,8 @@
 ﻿# Pruebas automáticas de KitInformes: compila dist\KitInformes.exe, ejecuta una copia aislada y verifica cada función.
 # Toma el control del teclado y el mouse alrededor de un minuto: no tocar el equipo mientras corre.
 # Solo usa ventanas de prueba propias (pruebas\Entrada.cs), nunca programas del usuario.
+#   -SinTeclado   solo lo que no toma el teclado ni el mouse: se puede seguir usando el equipo mientras corre
+param([switch]$SinTeclado)
 $ErrorActionPreference = 'Stop'
 Get-Process KitInformes, Entrada -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*\pruebas\tmp\*' } | Stop-Process -Force
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -21,7 +23,9 @@ $csv = Join-Path $capturas 'capturas.csv'
 $ini = Join-Path $tmp 'config.ini'
 
 $resultados = New-Object System.Collections.ArrayList
+$conManos = @(4..13) + 15, 16, 18, 21 # las que escriben o hacen clic
 function Probar([string]$nombre, [scriptblock]$cuerpo) {
+  if ($SinTeclado -and $conManos -contains [int]($nombre -split '\.')[0]) { return }
   try { & $cuerpo; [void]$resultados.Add([pscustomobject]@{ Prueba = $nombre; Resultado = 'OK'; Detalle = '' }) }
   catch { [void]$resultados.Add([pscustomobject]@{ Prueba = $nombre; Resultado = 'FALLA'; Detalle = $_.Exception.Message }) }
 }
@@ -76,7 +80,7 @@ Probar '4. Atajo Ctrl+Alt+S captura la pantalla completa' {
   Afirmar ((Tam (Pngs)[1].FullName) -eq $vsReal) 'tamaño distinto a la pantalla'
 }
 
-$obj = Ventana 'objetivo'
+$obj = if (-not $SinTeclado) { Ventana 'objetivo' }
 Probar '5. Atajo Ctrl+Alt+V captura solo la ventana activa (ventana de prueba)' {
   Afirmar ((Entrada 'frente', $obj.Id) -eq 0) 'la ventana de prueba no quedó en primer plano'
   Entrada 'teclas', 'ctrl', 'alt', 'v' | Out-Null; Esperar 3
@@ -241,6 +245,25 @@ Probar '21. Guion completo con registro en voz impersonal' {
     Afirmar ($md -match 'todos los pasos correctos\*\* \(5\)') 'el registro no indica 5 pasos correctos'
     Afirmar ($md -match 'Se hizo clic en el botón «Probar» y la pantalla cambió') 'falta la redacción impersonal del clic'
   } finally { Cerrar $o }
+}
+
+function Guiones { @(Get-ChildItem $capturas -Directory -Filter 'guion_*' | Sort-Object CreationTime) }
+Probar '22. Consola: teclea un comando en una terminal real, la captura, señala el texto y anota la huella' {
+  Afirmar ((Kit 'consola', 'echo hola desde la prueba', '--marcar', 'hola desde la prueba') -eq 0) 'el comando falló'
+  $g = (Guiones)[-1].FullName
+  Afirmar ((Get-Content (Join-Path $g 'originales\consola.txt') -Raw -Encoding UTF8) -match '(?m)^hola desde la prueba') 'la salida no quedó en consola.txt'
+  $f = @(Import-Csv (Join-Path $g 'pasos.csv') -Delimiter ';' -Encoding UTF8 | Where-Object { $_.imagen -eq 'consola.png' })
+  Afirmar ($f.Count -eq 1) 'pasos.csv no anota la captura'
+  Afirmar ($f[0].sha256 -eq (Get-FileHash (Join-Path $g 'consola.png') -Algorithm SHA256).Hash.ToLowerInvariant()) 'la huella no es la de la imagen'
+  Afirmar ((Kit 'consola', 'echo hola', '--marcar', 'esto no sale') -gt 0) 'señalar algo que no aparece no se informó'
+}
+
+Probar '23. Consola: lo sensible sale tapado en la imagen y entero solo en «originales»' {
+  Afirmar ((Kit 'consola', 'echo clave: 12345678', '--tapar', '^clave: (\d+)') -eq 0) 'el comando falló'
+  $g = (Guiones)[-1].FullName
+  $gris = { param($ruta) $b = New-Object Drawing.Bitmap $ruta; try { $n = 0; for ($y = 0; $y -lt $b.Height; $y++) { for ($x = 0; $x -lt [Math]::Min(300, $b.Width); $x += 2) { $c = $b.GetPixel($x, $y); if ($c.R -eq 96 -and $c.G -eq 96 -and $c.B -eq 96) { $n++ } } }; $n } finally { $b.Dispose() } }
+  $con = & $gris (Join-Path $g 'consola.png'); $sin = & $gris (Join-Path $g 'originales\consola.png')
+  Afirmar ($con -gt $sin + 100) "no se ve el recuadro que tapa ($con puntos frente a $sin)"
 }
 
 $resultados | Format-Table -AutoSize -Wrap | Out-String -Width 200 | Out-Host
