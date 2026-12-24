@@ -111,6 +111,8 @@ function nuevoInforme({ numero, titulo, subtitulo, repos, fecha = new Date().toL
         default: { document: { run: { font: TNR, size: 24 } } },
         paragraphStyles: [
           { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: TNR, size: 26, bold: true, color: '000000' }, paragraph: { spacing: { before: 300, after: 120 }, keepNext: true } },
+          // El índice, sin aire de más: con unas 45 entradas cabe en una página
+          ...['TOC1', 'TOC2'].map((id, k) => ({ id, name: `toc ${k + 1}`, basedOn: 'Normal', next: 'Normal', run: { font: TNR, size: 23 }, paragraph: { indent: { left: k * 240 }, spacing: { before: 0, after: 20 } } })),
           { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: TNR, size: 24, bold: true, color: '000000' }, paragraph: { spacing: { before: 200, after: 100 }, keepNext: true } },
         ],
       },
