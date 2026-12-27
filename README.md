@@ -99,10 +99,13 @@ Instrucciones: `abrir`, `ventana`, `maximizar`, `esperar`, `capturar`, `analizar
 `clic-nombre`, `clic-si-existe`, `clic`, `escribir`, `escribir-oculto`, `tecla` (`ENTER`, `CTRL+A`…),
 `verificar`, `verificar-titulo`, `cerrar`. Para terminales y ventanas tapadas por otras: `consola`, `ejecutar`, `mostrar`,
 `filas`, `marcar`, `tapar`, `capturar-consola`, `cerrar-consola`, `abrir-sin-elevar`, `tamano`, `recortar`, `marcar-zona`,
-`capturar-ventana` y `cerrar-ventana`. Cada paso se verifica y queda en `registro.md` **en voz impersonal**
+`capturar-ventana` y `cerrar-ventana`. En `marcar 1:patrón` el número es la fila encontrada y empieza en 1. Cada paso se verifica y queda en `registro.md` **en voz impersonal**
 («Se hizo clic en el botón «Entrar» y la pantalla cambió»), listo para el informe, y en `pasos.csv` con la hora y la huella
 SHA-256 de cada imagen. Ejemplo real:
 [`pruebas/guiones/polimusic-v3.txt`](pruebas/guiones/polimusic-v3.txt) (25 pasos sobre el laboratorio 04).
+
+> Si el guion se lanza desde Git Bash, la consola hereda sus programas: escribe `%WINDIR%\System32\find` en vez de `find`, y `git --no-pager`
+> en vez de `git`, o el paso se queda esperando.
 
 > Chrome/Edge/Brave exponen el contenido de la página a la accesibilidad de Windows si se abren con
 > `--force-renderer-accessibility` (o cuando hay un lector de pantalla activo).
@@ -137,6 +140,13 @@ heurística. Se resuelve agregando la carpeta del proyecto a las excepciones del
 `herramientas/informes/`: generador en Node.js (`docx`) con portada, índice, figuras y tablas numeradas,
 bloques de código y la sección de uso de IA; `apdf.ps1` actualiza el índice y exporta a PDF con Word;
 `vista.cjs` convierte el PDF a imágenes; `diagramas.cjs` dibuja diagramas SVG → PNG. Ver `ejemplo.cjs`.
+
+Hay dos formatos más, con las mismas funciones (`H1`, `P`, `L`, `FIG`, `TABLA`, `REF`):
+
+| Archivo | Para qué |
+|---|---|
+| `ieee.cjs` | Artículo IEEE a dos columnas: tablas en romanos, `Fig. N` abajo, código y pasajes a una columna |
+| `taller.cjs` | Talleres de la EPN: encabezado con sello, título de figura y tabla arriba y fuente abajo |
 
 ## Guía
 
